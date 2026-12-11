@@ -61,6 +61,12 @@ proto::Acceleration ConvertDelegateOptionsToAccelerationProto(
   if (!options.dispatch_library_directory.empty()) {
     npu->set_dispatch_library_directory(options.dispatch_library_directory);
   }
+  if (!options.artifacts_directory.empty()) {
+    npu->set_artifacts_directory(options.artifacts_directory);
+  }
+  if (!options.delegate_options.empty()) {
+    npu->set_delegate_options(options.delegate_options);
+  }
   return acceleration_proto;
 }
 

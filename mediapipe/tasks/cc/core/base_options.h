@@ -80,12 +80,21 @@ struct BaseOptions {
     std::string model_token;
   };
 
-  // Options for NPU (Arm NN / Arm Ethos-N78 EthosNAcc backend).
+  // Options for NPU: Qualcomm QNN HTP, Arm Ethos-N78 (Arm NN) or TI TIDL
+  // (TDA4VM C7x DSP + MMA), picked by which delegate library is found in
+  // `dispatch_library_directory`.
   struct NpuOptions {
-    // Optional directory that will be searched for Arm NN dynamic backend
-    // shared libraries (*.so). Leave empty to use only statically-linked
-    // backends (the default when libarmnn.so already includes EthosNAcc).
+    // Directory containing libQnnTFLiteDelegate.so, libarmnnDelegate.so or
+    // libtidl_tfl_delegate.so (e.g. /usr/lib on the TI Edge AI rootfs).
     std::string dispatch_library_directory;
+
+    // TIDL only: root of the compiled model artifacts; each model uses
+    // <artifacts_directory>/<model fingerprint>/. Models without artifacts
+    // run on the CPU.
+    std::string artifacts_directory;
+
+    // Extra "key=value;key=value" options for the delegate library.
+    std::string delegate_options;
   };
 
   // The file descriptor to a file opened with open(2), with optional additional

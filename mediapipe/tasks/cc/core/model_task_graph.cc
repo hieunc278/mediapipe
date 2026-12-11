@@ -143,6 +143,9 @@ class InferenceSubgraph : public Subgraph {
       case Acceleration::kTflite:
         *delegate.mutable_tflite() = acceleration.tflite();
         break;
+      case Acceleration::kNpu:
+        *delegate.mutable_npu() = acceleration.npu();
+        break;
       case Acceleration::DELEGATE_NOT_SET:
         // Default inference calculator setting.
         break;

@@ -210,8 +210,17 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-# --define=arm_npu=1  enables the Arm NN / Ethos-N78 NPU delegate in
-# inference_calculator_cpu. Use together with --config=android_arm64.
+# --define=npu_delegate=1  enables the multi-backend NPU delegate in
+# inference_calculator_cpu: auto-detects Qualcomm QNN HTP (SA8295P) or
+# Arm NN Ethos-N78 (Telechips TCC805x) at runtime.
+# Use together with --config=android_arm64.
+config_setting(
+    name = "npu_delegate",
+    define_values = {"npu_delegate": "1"},
+    visibility = ["//visibility:public"],
+)
+
+# Legacy alias: --define=arm_npu=1 still works (maps to npu_delegate)
 config_setting(
     name = "arm_npu",
     define_values = {"arm_npu": "1"},

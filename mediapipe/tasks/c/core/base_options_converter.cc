@@ -34,7 +34,10 @@ mediapipe::tasks::core::BaseOptions::Delegate CppConvertToDelegate(
       return mediapipe::tasks::core::BaseOptions::Delegate::GPU;
     case EDGETPU_NNAPI:
       return mediapipe::tasks::core::BaseOptions::Delegate::EDGETPU_NNAPI;
+    case NPU:
+      return mediapipe::tasks::core::BaseOptions::Delegate::NPU;
   }
+  return mediapipe::tasks::core::BaseOptions::Delegate::CPU;
 }
 
 mediapipe::tasks::core::HostEnvironment CppConvertToHostEnvironment(
@@ -88,6 +91,16 @@ void CppConvertToBaseOptions(const BaseOptions& in,
   out->host_system = CppConvertToHostSystem(in.host_system);
   out->host_version = in.host_version ? std::string(in.host_version) : "";
   out->ca_bundle_path = in.ca_bundle_path ? std::string(in.ca_bundle_path) : "";
+  if (in.delegate == NPU) {
+    mediapipe::tasks::core::BaseOptions::NpuOptions npu;
+    const NpuOptions& n = in.npu_options;
+    if (n.dispatch_library_directory) {
+      npu.dispatch_library_directory = n.dispatch_library_directory;
+    }
+    if (n.artifacts_directory) npu.artifacts_directory = n.artifacts_directory;
+    if (n.delegate_options) npu.delegate_options = n.delegate_options;
+    out->delegate_options = npu;
+  }
 }
 
 }  // namespace mediapipe::tasks::c::core

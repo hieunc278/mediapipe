@@ -25,6 +25,26 @@ enum Delegate {
   CPU = 0,
   GPU = 1,
   EDGETPU_NNAPI = 2,
+  // NPU through a TFLite external delegate: Qualcomm QNN HTP, Arm Ethos-N78
+  // or TI TIDL (TDA4VM C7x DSP + MMA). Requires a build with
+  // --define=npu_delegate=1 and `npu_options` below.
+  NPU = 3,
+};
+
+// Options for `delegate = NPU`. Strings may be NULL.
+struct NpuOptions {
+  // Directory containing libQnnTFLiteDelegate.so, libarmnnDelegate.so or
+  // libtidl_tfl_delegate.so (e.g. "/usr/lib" on the TI Edge AI rootfs).
+  const char* dispatch_library_directory;
+
+  // TIDL only: root of the compiled model artifacts. Each model uses
+  // <artifacts_directory>/<model fingerprint>/; models without artifacts
+  // run on the CPU.
+  const char* artifacts_directory;
+
+  // Extra "key=value;key=value" options for the delegate library, e.g.
+  // "debug_level=1".
+  const char* delegate_options;
 };
 
 // The environment that MediaPipe runs in.
@@ -71,6 +91,9 @@ struct BaseOptions {
 
   // The path to CA bundle to use for usage logging.
   const char* ca_bundle_path;
+
+  // Used when `delegate` is NPU.
+  struct NpuOptions npu_options;
 };
 
 #ifdef __cplusplus

@@ -1,0 +1,24 @@
+################################################################################
+# third_party/qnn — Qualcomm QNN TFLite Delegate prebuilt libraries
+#
+# Stage the following files here before building:
+#   lib/arm64-v8a/libQnnTFLiteDelegate.so
+#   lib/arm64-v8a/libQnnHtp.so
+#   lib/arm64-v8a/libQnnSystem.so
+#   lib/arm64-v8a/libQnnHtpV68Skel.so  (SA8295P / HTP v68)
+#   lib/arm64-v8a/libQnnHtpV68Stub.so
+#
+# Source: Qualcomm AI Hub SDK or QNN SDK
+#   https://qpm.qualcomm.com/ → QNN SDK → AI Stack
+#
+# The delegate is loaded at runtime via TfLiteExternalDelegateCreate()
+# (dlopen), so no C++ headers are needed at build time.
+################################################################################
+
+licenses(["notice"])  # Qualcomm proprietary — do not redistribute
+
+filegroup(
+    name = "qnn_jni_libs",
+    srcs = glob(["lib/arm64-v8a/*.so"]),
+    visibility = ["//visibility:public"],
+)

@@ -619,6 +619,14 @@ new_local_repository(
     path = "/usr",
 )
 
+# OpenCV of the TI TDA4VM root filesystem, used with --config=tda4vm
+# (path must match TI_SYSROOT in third_party/ti_tda4vm/sdk_paths.bzl).
+new_local_repository(
+    name = "tda4vm_opencv",
+    build_file = "@//third_party/ti_tda4vm:opencv_tda4vm.BUILD",
+    path = "/mnt/disk2/ti-sdk/targetfs/usr",
+)
+
 new_local_repository(
     name = "linux_ffmpeg",
     build_file = "@//third_party:ffmpeg_linux.BUILD",

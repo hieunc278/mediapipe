@@ -35,17 +35,39 @@
 #endif  // ANDROID
 #include "tensorflow/lite/delegates/xnnpack/xnnpack_delegate.h"
 
-// Arm NN delegate for Arm Ethos-N78 NPU (EthosNAcc backend).
-// Uses the TfLite External Delegate C API (tflite_plugin_create_delegate) to
-// avoid C++ STL ABI mismatch between the NDK libc++ and the Arm NN libstdc++.
-// Build with --define arm_npu=1.
-#if defined(MEDIAPIPE_ARMNN_DELEGATE)
+// NPU delegate: supports Qualcomm QNN HTP (SA8295P), Arm NN Ethos-N78
+// (Telechips TCC805x) and TI TIDL (TDA4VM C7x + MMA) via the TfLite external
+// delegate plugin API.
+// Auto-detects the backend at runtime by checking which .so is present in
+// dispatch_library_directory:
+//   - libQnnTFLiteDelegate.so  → Qualcomm QNN HTP backend
+//   - libarmnnDelegate.so      → Arm NN Ethos-N78 backend
+//   - libtidl_tfl_delegate.so  → TI TIDL backend (through TidlDelegateAdapter)
+// Build with --define npu_delegate=1.
+#if defined(MEDIAPIPE_NPU_DELEGATE)
+#include <unistd.h>  // access()
+
+#include "absl/log/absl_log.h"
+#include "absl/strings/str_split.h"
+#include "mediapipe/calculators/tensor/tidl_delegate_adapter.h"
 #include "tensorflow/lite/delegates/external/external_delegate.h"
-#include <string>
-#endif  // MEDIAPIPE_ARMNN_DELEGATE
+#endif  // MEDIAPIPE_NPU_DELEGATE
 
 namespace mediapipe {
 namespace api2 {
+
+#if defined(MEDIAPIPE_NPU_DELEGATE)
+namespace {
+
+// Fingerprint of the model file: names the model's TIDL artifacts folder.
+std::string ModelFingerprint(const tflite::FlatBufferModel& model) {
+  const tflite::Allocation* allocation = model.allocation();
+  if (allocation == nullptr) return "";
+  return TidlModelFingerprint(allocation->base(), allocation->bytes());
+}
+
+}  // namespace
+#endif  // MEDIAPIPE_NPU_DELEGATE
 
 class InferenceCalculatorCpuImpl
     : public InferenceCalculatorNodeImpl<InferenceCalculatorCpu,
@@ -59,7 +81,8 @@ class InferenceCalculatorCpuImpl
  private:
   absl::StatusOr<std::unique_ptr<InferenceRunner>> CreateInferenceRunner(
       CalculatorContext* cc);
-  absl::StatusOr<TfLiteDelegatePtr> MaybeCreateDelegate(CalculatorContext* cc);
+  absl::StatusOr<TfLiteDelegatePtr> MaybeCreateDelegate(
+      CalculatorContext* cc, const tflite::FlatBufferModel& model);
   absl::StatusOr<std::vector<Tensor>> Process(
       CalculatorContext* cc, const TensorSpan& tensor_span) override;
   std::unique_ptr<InferenceRunner> inference_runner_;
@@ -101,7 +124,8 @@ InferenceCalculatorCpuImpl::CreateInferenceRunner(CalculatorContext* cc) {
   const auto& options = cc->Options<mediapipe::InferenceCalculatorOptions>();
   const int interpreter_num_threads =
       cc->Options<mediapipe::InferenceCalculatorOptions>().cpu_num_thread();
-  MP_ASSIGN_OR_RETURN(TfLiteDelegatePtr delegate, MaybeCreateDelegate(cc));
+  MP_ASSIGN_OR_RETURN(TfLiteDelegatePtr delegate,
+                      MaybeCreateDelegate(cc, *model_packet.Get()));
   return CreateInferenceInterpreterDelegateRunner(
       std::move(model_packet), std::move(op_resolver_packet),
       std::move(delegate), interpreter_num_threads,
@@ -109,7 +133,8 @@ InferenceCalculatorCpuImpl::CreateInferenceRunner(CalculatorContext* cc) {
 }
 
 absl::StatusOr<TfLiteDelegatePtr>
-InferenceCalculatorCpuImpl::MaybeCreateDelegate(CalculatorContext* cc) {
+InferenceCalculatorCpuImpl::MaybeCreateDelegate(
+    CalculatorContext* cc, const tflite::FlatBufferModel& model) {
   const auto& calculator_opts =
       cc->Options<mediapipe::InferenceCalculatorOptions>();
   auto opts_delegate = calculator_opts.delegate();
@@ -161,36 +186,112 @@ InferenceCalculatorCpuImpl::MaybeCreateDelegate(CalculatorContext* cc) {
   const bool use_xnnpack = opts_has_delegate && opts_delegate.has_xnnpack();
 #endif  // defined(__EMSCRIPTEN__)
 
-#if defined(MEDIAPIPE_ARMNN_DELEGATE)
-  // Arm NN delegate targeting the Arm Ethos-N78 NPU via the TfLite External
-  // Delegate C API.  The delegate .so is loaded at runtime via dlopen so there
-  // is no C++ STL ABI boundary between the NDK build and the Arm NN library.
-  // dispatch_library_directory must point to the directory containing
-  // libarmnnDelegate.so at runtime (pushed to the device by the app).
+#if defined(MEDIAPIPE_NPU_DELEGATE)
+  // Auto-detect NPU backend at runtime:
+  //   libQnnTFLiteDelegate.so  → Qualcomm QNN HTP (SA8295P)
+  //   libarmnnDelegate.so      → Arm NN Ethos-N78 (Telechips TCC805x)
+  //   libtidl_tfl_delegate.so  → TI TIDL on C7x DSP + MMA (TDA4VM)
+  bool npu_fallback_to_cpu = false;
   const bool npu_requested = opts_has_delegate && opts_delegate.has_npu();
   if (npu_requested) {
     const auto& npu_proto = opts_delegate.npu();
     if (!npu_proto.has_dispatch_library_directory() ||
         npu_proto.dispatch_library_directory().empty()) {
       return absl::InvalidArgumentError(
-          "NPU delegate requires dispatch_library_directory pointing to "
-          "the directory containing libarmnnDelegate.so.");
+          "NPU delegate requires dispatch_library_directory pointing to the "
+          "directory containing libQnnTFLiteDelegate.so, libarmnnDelegate.so "
+          "or libtidl_tfl_delegate.so.");
     }
-    const std::string lib_path =
-        npu_proto.dispatch_library_directory() + "/libarmnnDelegate.so";
-    TfLiteExternalDelegateOptions ext_opts =
-        TfLiteExternalDelegateOptionsDefault(lib_path.c_str());
-    TfLiteExternalDelegateOptionsInsert(&ext_opts, "backends", "EthosNAcc,CpuRef");
-    TfLiteDelegate* armnn_delegate = TfLiteExternalDelegateCreate(&ext_opts);
-    if (armnn_delegate == nullptr) {
-      return absl::UnavailableError(
-          "Failed to create Arm NN external delegate for Ethos-N78 NPU.");
-    }
-    return TfLiteDelegatePtr(armnn_delegate, TfLiteExternalDelegateDelete);
-  }
-#endif  // MEDIAPIPE_ARMNN_DELEGATE
+    const std::string lib_dir = npu_proto.dispatch_library_directory();
+    const std::string qnn_lib  = lib_dir + "/libQnnTFLiteDelegate.so";
+    const std::string armnn_lib = lib_dir + "/libarmnnDelegate.so";
+    const std::string tidl_lib = lib_dir + "/libtidl_tfl_delegate.so";
 
+    enum class Backend { kQnn, kArmNn, kTidl } backend;
+    std::string chosen_lib;
+    if (access(qnn_lib.c_str(), F_OK) == 0) {
+      chosen_lib = qnn_lib;
+      backend = Backend::kQnn;
+    } else if (access(armnn_lib.c_str(), F_OK) == 0) {
+      chosen_lib = armnn_lib;
+      backend = Backend::kArmNn;
+    } else if (access(tidl_lib.c_str(), F_OK) == 0) {
+      chosen_lib = tidl_lib;
+      backend = Backend::kTidl;
+    } else {
+      return absl::UnavailableError(
+          "NPU delegate: none of libQnnTFLiteDelegate.so, libarmnnDelegate.so "
+          "or libtidl_tfl_delegate.so found in dispatch_library_directory: " +
+          lib_dir);
+    }
+
+    // Option strings must outlive TfLiteExternalDelegateCreate().
+    std::vector<std::pair<std::string, std::string>> kv;
+    if (backend == Backend::kArmNn) {
+      // Arm NN Ethos-N78: specify EthosNAcc backend with CPU fallback
+      kv.emplace_back("backends", "EthosNAcc,CpuRef");
+    } else if (backend == Backend::kTidl) {
+      // TIDL runs only what was compiled offline: each model has its own
+      // artifacts folder, found by the model fingerprint.
+      if (npu_proto.artifacts_directory().empty()) {
+        return absl::InvalidArgumentError(
+            "TIDL delegate requires artifacts_directory (root of the compiled "
+            "model artifacts).");
+      }
+      const std::string fingerprint = ModelFingerprint(model);
+      const std::string folder =
+          npu_proto.artifacts_directory() + "/" + fingerprint;
+      if (fingerprint.empty() ||
+          access((folder + "/allowedNode.txt").c_str(), F_OK) != 0) {
+        ABSL_LOG(INFO) << "TIDL: no artifacts for model " << fingerprint
+                       << " in " << npu_proto.artifacts_directory()
+                       << ", running it on the CPU (XNNPACK).";
+        npu_fallback_to_cpu = true;
+      } else {
+        ABSL_LOG(INFO) << "TIDL: offloading model " << fingerprint
+                       << " to C7x/MMA, artifacts " << folder;
+        kv.emplace_back("artifacts_folder", folder);
+      }
+    }
+    // Caller-supplied extra options ("key=value;key=value").
+    for (absl::string_view item :
+         absl::StrSplit(npu_proto.delegate_options(), ';', absl::SkipEmpty())) {
+      std::pair<std::string, std::string> p =
+          absl::StrSplit(item, absl::MaxSplits('=', 1));
+      kv.push_back(std::move(p));
+    }
+
+    if (!npu_fallback_to_cpu && backend == Backend::kTidl) {
+      MP_ASSIGN_OR_RETURN(TidlDelegatePtr tidl,
+                          CreateTidlDelegate(chosen_lib, kv));
+      auto deleter = tidl.get_deleter();
+      return TfLiteDelegatePtr(tidl.release(), deleter);
+    }
+    if (!npu_fallback_to_cpu) {
+      TfLiteExternalDelegateOptions ext_opts =
+          TfLiteExternalDelegateOptionsDefault(chosen_lib.c_str());
+      for (const auto& [k, v] : kv) {
+        if (TfLiteExternalDelegateOptionsInsert(&ext_opts, k.c_str(),
+                                                v.c_str()) != kTfLiteOk) {
+          return absl::InvalidArgumentError("NPU delegate: too many options");
+        }
+      }
+      TfLiteDelegate* npu_delegate = TfLiteExternalDelegateCreate(&ext_opts);
+      if (npu_delegate == nullptr) {
+        return absl::UnavailableError(
+            std::string("Failed to create NPU external delegate from: ") +
+            chosen_lib);
+      }
+      return TfLiteDelegatePtr(npu_delegate, TfLiteExternalDelegateDelete);
+    }
+  }
+#endif  // MEDIAPIPE_NPU_DELEGATE
+
+#if defined(MEDIAPIPE_NPU_DELEGATE)
+  if (use_xnnpack || npu_fallback_to_cpu) {
+#else
   if (use_xnnpack) {
+#endif  // MEDIAPIPE_NPU_DELEGATE
     auto xnnpack_opts = TfLiteXNNPackDelegateOptionsDefault();
     xnnpack_opts.num_threads =
         GetXnnpackNumThreads(opts_has_delegate, opts_delegate);

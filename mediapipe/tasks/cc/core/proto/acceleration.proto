@@ -34,8 +34,9 @@ message Acceleration {
     mediapipe.InferenceCalculatorOptions.Delegate.Gpu gpu = 2;
     mediapipe.InferenceCalculatorOptions.Delegate.TfLite tflite = 4;
     mediapipe.InferenceCalculatorOptions.Delegate.Nnapi nnapi = 5;
-    // Arm NN delegate targeting the Arm Ethos-N78 NPU (EthosNAcc backend).
-    // Falls back to CpuRef for any ops not supported by the NPU.
+    // Multi-backend NPU delegate: auto-detects Qualcomm QNN HTP (SA8295P) or
+    // Arm NN Ethos-N78 (Telechips TCC805x) at runtime from
+    // dispatch_library_directory. Build with --define=npu_delegate=1.
     mediapipe.InferenceCalculatorOptions.Delegate.Npu npu = 6;
   }
 }

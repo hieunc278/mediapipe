@@ -796,7 +796,8 @@ cc_library(
         ":force_cpu_inference": ["MEDIAPIPE_FORCE_CPU_INFERENCE=1"],
         "//conditions:default": ["MEDIAPIPE_FORCE_CPU_INFERENCE=0"],
     }) + select({
-        "//mediapipe:arm_npu": ["MEDIAPIPE_ARMNN_DELEGATE=1"],
+        "//mediapipe:npu_delegate": ["MEDIAPIPE_NPU_DELEGATE=1"],
+        "//mediapipe:arm_npu":      ["MEDIAPIPE_NPU_DELEGATE=1"],
         "//conditions:default": [],
     }),
     deps=[
@@ -813,6 +814,8 @@ cc_library(
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/time",
+        "@com_google_absl//absl/log:absl_log",
+        "@com_google_absl//absl/strings",
         "@org_tensorflow//tensorflow/lite:framework_stable",
         "@org_tensorflow//tensorflow/lite/c:c_api_types",
         "@org_tensorflow//tensorflow/lite/delegates/xnnpack:xnnpack_delegate",
@@ -820,10 +823,32 @@ cc_library(
         "//conditions:default": [],
         "//mediapipe:android": ["@org_tensorflow//tensorflow/lite/delegates/nnapi:nnapi_delegate"],
     }) + select({
-        "//mediapipe:arm_npu": ["@org_tensorflow//tensorflow/lite/delegates/external:external_delegate"],
+        "//mediapipe:npu_delegate": [
+            ":tidl_delegate_adapter",
+            "@org_tensorflow//tensorflow/lite/delegates/external:external_delegate",
+        ],
+        "//mediapipe:arm_npu": [
+            ":tidl_delegate_adapter",
+            "@org_tensorflow//tensorflow/lite/delegates/external:external_delegate",
+        ],
         "//conditions:default": [],
     }),
     alwayslink=1,
+)
+
+# Loads TI's libtidl_tfl_delegate.so (TDA4VM C7x DSP + MMA) and bridges the
+# TfLiteRegistration ABI of TI's TFLite 2.12 to this TFLite.
+cc_library(
+    name = "tidl_delegate_adapter",
+    srcs = ["tidl_delegate_adapter.cc"],
+    hdrs = ["tidl_delegate_adapter.h"],
+    linkopts = ["-ldl"],
+    deps = [
+        "@com_google_absl//absl/log:absl_log",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:statusor",
+        "@org_tensorflow//tensorflow/lite/c:common",
+    ],
 )
 
 cc_library(
@@ -2332,5 +2357,20 @@ cc_test(
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings",
+    ],
+)
+
+# Needs FAKE_TI_TIDL_DELEGATE: testdata/fake_ti_tidl_delegate.c built against
+# TI's TFLite 2.12 headers (see the file); skipped otherwise.
+cc_test(
+    name = "tidl_delegate_adapter_test",
+    srcs = ["tidl_delegate_adapter_test.cc"],
+    linkopts = ["-ldl"],
+    deps = [
+        ":tidl_delegate_adapter",
+        "//mediapipe/framework/port:gtest_main",
+        "@org_tensorflow//tensorflow/lite:framework",
+        "@org_tensorflow//tensorflow/lite/c:common",
+        "@org_tensorflow//tensorflow/lite/kernels:builtin_ops",
     ],
 )

@@ -168,12 +168,30 @@ message InferenceCalculatorOptions {
       optional bool slow_consistent_arithmetic = 8;
     }
 
-    // Arm NN delegate backed by the Arm Ethos-N NPU (EthosNAcc backend).
-    // Falls back to CpuRef for unsupported ops.
+    // Multi-backend NPU delegate loaded at runtime via the TfLite External
+    // Delegate C API.  Auto-detects the backend from dispatch_library_directory:
+    //   libQnnTFLiteDelegate.so  → Qualcomm QNN HTP (SA8295P / Snapdragon)
+    //   libarmnnDelegate.so      → Arm NN Ethos-N78 (Telechips TCC805x)
+    //   libtidl_tfl_delegate.so  → TI TIDL, C7x DSP + MMA (TDA4VM / J721E)
+    // Build with --define=npu_delegate=1 (or legacy --define=arm_npu=1).
     message Npu {
-      // Optional directory that will be searched for Arm NN dynamic backends
-      // (*.so). Leave empty to use only statically-linked backends.
+      // Directory containing the NPU delegate .so at runtime.
+      // For QNN: nativeLibraryDir of the app (contains libQnnTFLiteDelegate.so)
+      // For ArmNN: directory where libarmnnDelegate.so is pushed on device.
+      // For TIDL: usually /usr/lib on the TI Edge AI rootfs.
       optional string dispatch_library_directory = 1;
+
+      // TIDL only: root folder of the compiled model artifacts. Each model
+      // uses <artifacts_directory>/<fingerprint>/, where <fingerprint> is the
+      // 16-hex-digit FNV-1a 64 hash of the model file the graph loads (see
+      // tidl_compile.py). A model without artifacts (e.g. small MLPs that are
+      // not worth offloading) runs on the CPU with XNNPACK instead.
+      optional string artifacts_directory = 2;
+
+      // Extra "key=value;key=value" options passed to the external delegate,
+      // e.g. "debug_level=1" for TIDL or "tidl_tools_path=..." on x86 PC
+      // emulation.
+      optional string delegate_options = 3;
     }
 
     oneof delegate {

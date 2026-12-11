@@ -15,7 +15,7 @@
 #
 set -euo pipefail
 
-VERSION="${1:-0.10.35-ethos-n78.1}"
+VERSION="${1:-0.10.35-ethos-n78.4}"
 GITHUB_USER="hieunc278"
 REPO="mediapipe"
 GROUP_ID="io.github.hieunc278.mediapipe"
