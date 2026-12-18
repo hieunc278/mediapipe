@@ -7,6 +7,10 @@
 # TI TDA4VM:
 #   bazel --output_user_root=/mnt/disk2/bazel_tda4vm build -c opt \
 #     --config=tda4vm --strip=always //mediapipe/tasks/c/dms:libmediapipe_dms.so
+#
+# NVIDIA Jetson Orin, JetPack 6 (CPU / XNNPACK, fp32 models):
+#   bazel --output_user_root=/mnt/disk2/bazel_jetson build -c opt \
+#     --config=jetson --strip=always //mediapipe/tasks/c/dms:libmediapipe_dms.so
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 

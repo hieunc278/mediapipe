@@ -307,6 +307,7 @@ alias(
         "//mediapipe:macos": "@macos_opencv//:opencv",
         "//mediapipe:windows": "@windows_opencv//:opencv",
         "//third_party/ti_tda4vm:is_tda4vm": "@tda4vm_opencv//:opencv",
+        "//third_party/jetson:is_jetson": "@jetson_opencv//:opencv",
         "//conditions:default": "@linux_opencv//:opencv",
     }),
 )

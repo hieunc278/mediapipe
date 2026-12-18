@@ -627,6 +627,14 @@ new_local_repository(
     path = "/mnt/disk2/ti-sdk/targetfs/usr",
 )
 
+# OpenCV cross-built for the Jetson, used with --config=jetson
+# (path must match JETSON_OPENCV in third_party/jetson/sdk_paths.bzl).
+new_local_repository(
+    name = "jetson_opencv",
+    build_file = "@//third_party/jetson:opencv_jetson.BUILD",
+    path = "/mnt/disk2/jetson-sdk/opencv",
+)
+
 new_local_repository(
     name = "linux_ffmpeg",
     build_file = "@//third_party:ffmpeg_linux.BUILD",

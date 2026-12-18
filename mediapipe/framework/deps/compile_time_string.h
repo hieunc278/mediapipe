@@ -49,7 +49,14 @@ class CompileTimeString final {
       : internal_stored_str_(kEmptyStoredStr), internal_view_(v) {}
 
   // Does not support copy or assign.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 13
+  // GCC < 13 copies the argument of a class-type template parameter while
+  // deducing it (class template argument deduction fails on a deleted copy
+  // constructor). Needed for the Jetson / JetPack 6 build (gcc 11).
+  constexpr CompileTimeString(const CompileTimeString&) = default;
+#else
   CompileTimeString(const CompileTimeString&) = delete;
+#endif
   CompileTimeString& operator=(const CompileTimeString&) = delete;
 
   constexpr size_t size() const {
